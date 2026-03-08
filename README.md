@@ -36,39 +36,27 @@ FastAPI Service
 The trained model is packaged into a Scikit-learn pipeline to ensure consistent preprocessing between training and inference.
 
 Tech Stack
-Backend
-
+##Backend
 Python
-
 FastAPI
-
 Scikit-learn
-
 Pandas
-
 Joblib
 
-Frontend
-
+##Frontend
 React
-
 Vite
 
-ML Pipeline
-
+##ML Pipeline
 Feature engineering
-
 Model training
-
 Pipeline packaging
 
-Deployment
-
+##Deployment
 Docker
-
 Render
 
-Project Structure
+##Project Structure
 Churn-Platform
 │
 ├── api
