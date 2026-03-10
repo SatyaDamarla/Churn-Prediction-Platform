@@ -4,7 +4,7 @@ An end-to-end machine learning application that predicts customer churn using a 
 
 The system combines ML training, model serving, and a frontend UI into a single deployable application.
 
-🔗 Live Demo: https://churn-prediction-platform.onrender.com
+🔗 Live Demo: 
 
 Overview
 
