@@ -1,5 +1,5 @@
 import pandas as pd
-from Training.config import AppConfig
+from training.config import AppConfig
 
 def load_raw_data(cfg: AppConfig) -> pd.DataFrame:
     df = pd.read_csv(cfg.raw_csv_path)

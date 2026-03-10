@@ -6,7 +6,7 @@ from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from Training.config import AppConfig
+from training.config import AppConfig
 
 @dataclass(frozen=True)
 class FeatureBundle:
