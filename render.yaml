@@ -1,6 +1,0 @@
-services:
-  - type: web
-    name: churn-platform
-    env: docker
-    plan: free
-    autoDeploy: true

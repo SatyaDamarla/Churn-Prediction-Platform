@@ -9,9 +9,9 @@ from sklearn.pipeline import Pipeline
 from sklearn.metrics import roc_auc_score, accuracy_score, f1_score
 from xgboost import XGBClassifier
 
-from src.config import AppConfig
-from src.data import load_raw_data, basic_cleaning
-from src.features import build_feature_bundle
+from Training.config import AppConfig
+from Training.data import load_raw_data, basic_cleaning
+from Training.features import build_feature_bundle
 
 def main():
     load_dotenv()
