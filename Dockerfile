@@ -18,8 +18,20 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
+# Install system dependencies needed for SHAP
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install heavy packages first (cached as separate layer)
+RUN pip install --no-cache-dir --prefer-binary \
+    numpy==1.26.4 \
+    shap==0.46.0
+
+# Install remaining dependencies
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --prefer-binary -r requirements.txt
 
 COPY api ./api
 COPY training ./training
