@@ -3,13 +3,15 @@ from datetime import datetime
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
+import shap
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from api.schemas import ChurnRequest, ChurnResponse
+from api.schemas import ChurnRequest, ChurnResponse, ExplainResponse
 
 load_dotenv()
 
@@ -26,17 +28,25 @@ app = FastAPI(
 )
 
 _model = None
+_explainer = None
 
 
 @app.on_event("startup")
 def load_model() -> None:
-    global _model
+    global _model, _explainer
     if not os.path.exists(MODEL_PATH):
         raise RuntimeError(
             f"Model not found at '{MODEL_PATH}'. Train the model first:\n"
             f"python -m training.train"
         )
     _model = joblib.load(MODEL_PATH)
+
+    # Pre-build SHAP explainer at startup for faster inference
+    try:
+        xgb_model = _model.named_steps["model"]
+        _explainer = shap.TreeExplainer(xgb_model)
+    except Exception as e:
+        print(f"Warning: Could not build SHAP explainer at startup: {e}")
 
 
 @app.get("/api")
@@ -91,6 +101,58 @@ def predict(req: ChurnRequest):
         churn_label=label,
         threshold=threshold
     )
+
+
+@app.post("/api/explain", response_model=ExplainResponse)
+def explain(req: ChurnRequest):
+    if _model is None or _explainer is None:
+        raise HTTPException(status_code=503, detail="Model or explainer is not loaded")
+
+    X = pd.DataFrame([req.model_dump()])
+
+    try:
+        preprocessor = _model.named_steps["preprocess"]
+        X_transformed = preprocessor.transform(X)
+
+        # Get feature names after preprocessing
+        num_features = list(preprocessor.transformers_[0][2])
+        cat_encoder = preprocessor.transformers_[1][1].named_steps["onehot"]
+        cat_features = cat_encoder.get_feature_names_out(
+            preprocessor.transformers_[1][2]
+        ).tolist()
+        all_features = num_features + cat_features
+
+        # Compute SHAP values
+        shap_vals = _explainer.shap_values(X_transformed)
+        if hasattr(X_transformed, "toarray"):
+            X_transformed = X_transformed.toarray()
+
+        shap_array = shap_vals[0] if np.array(shap_vals).ndim > 1 else shap_vals
+
+        # Categorical original feature names for grouping
+        categorical_originals = {"Gender", "ContractType", "InternetService", "TechSupport"}
+
+        # Aggregate one-hot encoded SHAP values back to original feature names
+        feature_shap: dict[str, float] = {}
+        for feat, val in zip(all_features, shap_array):
+            parts = feat.split("_")
+            original = parts[0] if parts[0] in categorical_originals else feat
+            feature_shap[original] = feature_shap.get(original, 0.0) + float(val)
+
+        base_value = float(_explainer.expected_value)
+        prediction = float(_model.predict_proba(X)[:, 1][0])
+
+        return ExplainResponse(
+            shap_values=feature_shap,
+            base_value=base_value,
+            prediction=prediction,
+        )
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Explanation failed: {str(exc)}"
+        ) from exc
 
 
 # Serve built React app

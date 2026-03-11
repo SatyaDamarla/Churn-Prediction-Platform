@@ -16,3 +16,9 @@ class ChurnResponse(BaseModel):
     churn_probability: float
     churn_label: int
     threshold: float
+
+
+class ExplainResponse(BaseModel):
+    shap_values: dict[str, float]
+    base_value: float
+    prediction: float
