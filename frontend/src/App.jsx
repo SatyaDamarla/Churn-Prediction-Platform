@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-const API_BASE_URL = import.meta.env.DEV
-  ? "http://127.0.0.1:8000/api"
-  : "/api";
+const API_BASE_URL = "/api";
 
 const initialForm = {
   Age: "",

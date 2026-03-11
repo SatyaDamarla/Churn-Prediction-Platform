@@ -34,7 +34,7 @@ def load_model() -> None:
     if not os.path.exists(MODEL_PATH):
         raise RuntimeError(
             f"Model not found at '{MODEL_PATH}'. Train the model first:\n"
-            f"python -m src.train"
+            f"python -m training.train"
         )
     _model = joblib.load(MODEL_PATH)
 

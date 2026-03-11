@@ -9,8 +9,7 @@ class AppConfig:
     # Identifiers / columns you typically don't want as predictive features
     drop_cols: tuple[str, ...] = ("customerID", "CustomerID")
 
-    # MLflow
-    mlflow_experiment_name: str = "churn-platform"
+    
 
     # Model artifact output
     model_output_path: str = "models/model.pkl"

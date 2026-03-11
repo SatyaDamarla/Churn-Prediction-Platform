@@ -103,7 +103,7 @@ cd frontend
 npm install
 cd ..
 Train the Model
-python -m src.train
+python -m training.train
 
 This generates:
 
