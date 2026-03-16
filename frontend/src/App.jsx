@@ -26,10 +26,12 @@ export default function App() {
   const [form, setForm] = useState(initialForm);
   const [result, setResult] = useState(null);
   const [explanation, setExplanation] = useState(null);
+  const [drift, setDrift] = useState(null);
   const [loading, setLoading] = useState(false);
   const [explainLoading, setExplainLoading] = useState(false);
   const [error, setError] = useState("");
   const [history, setHistory] = useState([]);
+  const [stats, setStats] = useState(null);
   const [apiStatus, setApiStatus] = useState("checking");
   const [activeTab, setActiveTab] = useState("prediction");
 
@@ -39,6 +41,23 @@ export default function App() {
     const value =
       numericFields.includes(field) && raw !== "" ? Number(raw) : raw;
     setForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const fetchHistory = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/history?limit=50`);
+      if (res.ok) {
+        const data = await res.json();
+        setHistory(data.predictions || []);
+      }
+    } catch {}
+  };
+
+  const fetchStats = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/stats`);
+      if (res.ok) setStats(await res.json());
+    } catch {}
   };
 
   useEffect(() => {
@@ -51,6 +70,8 @@ export default function App() {
       }
     };
     checkHealth();
+    fetchHistory();
+    fetchStats();
   }, []);
 
   const predict = async () => {
@@ -78,16 +99,11 @@ export default function App() {
       } else {
         setResult(data);
         setActiveTab("prediction");
-        const newEntry = {
-          ...form,
-          probability: data.churn_probability,
-          label: data.churn_label,
-          time: new Date().toLocaleTimeString(),
-        };
-        setHistory((prev) => [newEntry, ...prev].slice(0, 8));
-
-        // Auto-fetch explanation
+        fetchHistory();
+        fetchStats();
+        // Auto-fetch explanation and drift
         fetchExplanation();
+        fetchDrift();
       }
     } catch {
       setError("Could not connect to backend API.");
@@ -95,6 +111,17 @@ export default function App() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const fetchDrift = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/drift`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      if (response.ok) setDrift(await response.json());
+    } catch {}
   };
 
   const fetchExplanation = async () => {
@@ -118,6 +145,7 @@ export default function App() {
     setForm(initialForm);
     setResult(null);
     setExplanation(null);
+    setDrift(null);
     setError("");
   };
 
@@ -176,6 +204,33 @@ export default function App() {
           </div>
         </div>
 
+        {/* Stats Bar */}
+        {stats && stats.total > 0 && (
+          <div style={styles.statsBar}>
+            <div style={styles.statItem}>
+              <span style={styles.statValue}>{stats.total}</span>
+              <span style={styles.statLabel}>Total Predictions</span>
+            </div>
+            <div style={styles.statDivider} />
+            <div style={styles.statItem}>
+              <span style={styles.statValue}>{stats.total_churn}</span>
+              <span style={styles.statLabel}>Predicted Churn</span>
+            </div>
+            <div style={styles.statDivider} />
+            <div style={styles.statItem}>
+              <span style={styles.statValue}>
+                {stats.total > 0 ? Math.round((stats.total_churn / stats.total) * 100) : 0}%
+              </span>
+              <span style={styles.statLabel}>Churn Rate</span>
+            </div>
+            <div style={styles.statDivider} />
+            <div style={styles.statItem}>
+              <span style={styles.statValue}>{stats.avg_probability ?? "—"}%</span>
+              <span style={styles.statLabel}>Avg Probability</span>
+            </div>
+          </div>
+        )}
+
         <div style={styles.layout}>
           {/* Input Form */}
           <section style={styles.card}>
@@ -232,6 +287,19 @@ export default function App() {
                 >
                   History
                 </button>
+              </div>
+            )}
+
+            {/* Drift Warning Banner */}
+            {drift && drift.overall_drift && (
+              <div style={styles.driftBanner}>
+                <span style={styles.driftIcon}>⚠️</span>
+                <div>
+                  <div style={styles.driftTitle}>Data Drift Detected</div>
+                  <div style={styles.driftText}>
+                    {drift.drifted_features.join(", ")} {drift.drifted_features.length === 1 ? "is" : "are"} outside the training distribution. Prediction confidence may be reduced.
+                  </div>
+                </div>
               </div>
             )}
 
@@ -370,12 +438,12 @@ export default function App() {
             {result && activeTab === "history" && (
               <div>
                 <div style={styles.cardHeader}>
-                  <h2 style={styles.cardTitle}>Recent Predictions</h2>
-                  <p style={styles.cardSubtext}>Last 8 predictions in this session.</p>
+                  <h2 style={styles.cardTitle}>Prediction History</h2>
+                  <p style={styles.cardSubtext}>Persisted across sessions · Last 50 predictions.</p>
                 </div>
 
                 {history.length === 0 && (
-                  <div style={{ color: "#6b7280" }}>No predictions yet.</div>
+                  <div style={styles.emptyState}>No predictions logged yet.</div>
                 )}
 
                 {history.length > 0 && (
@@ -383,21 +451,35 @@ export default function App() {
                     <table style={styles.table}>
                       <thead>
                         <tr>
+                          <th style={styles.th}>#</th>
                           <th style={styles.th}>Time</th>
                           <th style={styles.th}>Age</th>
                           <th style={styles.th}>Tenure</th>
+                          <th style={styles.th}>Contract</th>
                           <th style={styles.th}>Probability</th>
-                          <th style={styles.th}>Prediction</th>
+                          <th style={styles.th}>Result</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {history.map((row, i) => (
-                          <tr key={i}>
-                            <td style={styles.td}>{row.time}</td>
-                            <td style={styles.td}>{row.Age}</td>
-                            <td style={styles.td}>{row.Tenure}</td>
-                            <td style={styles.td}>{Math.round(row.probability * 100)}%</td>
-                            <td style={styles.td}>{row.label === 1 ? "Churn" : "Stay"}</td>
+                        {history.map((row) => (
+                          <tr key={row.id}>
+                            <td style={styles.td}>{row.id}</td>
+                            <td style={styles.td}>
+                              {new Date(row.timestamp).toLocaleString()}
+                            </td>
+                            <td style={styles.td}>{row.age}</td>
+                            <td style={styles.td}>{row.tenure}</td>
+                            <td style={styles.td}>{row.contract_type}</td>
+                            <td style={styles.td}>
+                              {Math.round(row.churn_probability * 100)}%
+                            </td>
+                            <td style={{
+                              ...styles.td,
+                              fontWeight: 700,
+                              color: row.churn_label === 1 ? "#dc2626" : "#16a34a"
+                            }}>
+                              {row.churn_label === 1 ? "Churn" : "Stay"}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -423,13 +505,19 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {history.map((row, i) => (
-                        <tr key={i}>
-                          <td style={styles.td}>{row.time}</td>
-                          <td style={styles.td}>{row.Age}</td>
-                          <td style={styles.td}>{row.Tenure}</td>
-                          <td style={styles.td}>{Math.round(row.probability * 100)}%</td>
-                          <td style={styles.td}>{row.label === 1 ? "Churn" : "Stay"}</td>
+                      {history.map((row) => (
+                        <tr key={row.id}>
+                          <td style={styles.td}>{new Date(row.timestamp).toLocaleTimeString()}</td>
+                          <td style={styles.td}>{row.age}</td>
+                          <td style={styles.td}>{row.tenure}</td>
+                          <td style={styles.td}>{Math.round(row.churn_probability * 100)}%</td>
+                          <td style={{
+                            ...styles.td,
+                            fontWeight: 700,
+                            color: row.churn_label === 1 ? "#dc2626" : "#16a34a"
+                          }}>
+                            {row.churn_label === 1 ? "Churn" : "Stay"}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -530,6 +618,17 @@ const styles = {
   rawBox: { background: "#111827", color: "#f9fafb", borderRadius: "16px", padding: "16px", marginBottom: "24px" },
   rawTitle: { fontWeight: 700, marginBottom: "10px" },
   pre: { margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: "13px", lineHeight: 1.5 },
+  // Drift styles
+  driftBanner: { display: "flex", gap: "12px", alignItems: "flex-start", background: "#fffbeb", border: "1px solid #fcd34d", borderRadius: "12px", padding: "14px 16px", marginBottom: "16px" },
+  driftIcon: { fontSize: "20px", flexShrink: 0 },
+  driftTitle: { fontWeight: 700, fontSize: "14px", color: "#92400e", marginBottom: "4px" },
+  driftText: { fontSize: "13px", color: "#78350f", lineHeight: 1.5 },
+  // Stats bar
+  statsBar: { display: "flex", alignItems: "center", background: "#fff", borderRadius: "16px", padding: "16px 24px", marginBottom: "20px", boxShadow: "0 4px 16px rgba(15,23,42,0.06)", border: "1px solid #e5e7eb", flexWrap: "wrap", gap: "12px" },
+  statItem: { display: "flex", flexDirection: "column", alignItems: "center", flex: 1, minWidth: "80px" },
+  statValue: { fontSize: "22px", fontWeight: 800, color: "#111827" },
+  statLabel: { fontSize: "12px", color: "#6b7280", marginTop: "2px" },
+  statDivider: { width: "1px", height: "36px", background: "#e5e7eb" },
   // SHAP styles
   shapInfo: { display: "flex", justifyContent: "space-between", fontSize: "13px", color: "#6b7280", marginBottom: "16px", padding: "10px 14px", background: "#f9fafb", borderRadius: "10px" },
   shapChart: { display: "flex", flexDirection: "column", gap: "6px", marginBottom: "16px" },

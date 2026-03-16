@@ -7,11 +7,13 @@ import numpy as np
 import pandas as pd
 import shap
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from api.schemas import ChurnRequest, ChurnResponse, ExplainResponse
+from api.database import get_stats, get_history, init_db, log_prediction
+from api.drift import compute_drift
+from api.schemas import ChurnRequest, ChurnResponse, ExplainResponse, HistoryResponse, StatsResponse
 
 load_dotenv()
 
@@ -40,6 +42,9 @@ def load_model() -> None:
             f"python -m training.train"
         )
     _model = joblib.load(MODEL_PATH)
+
+    # Initialize SQLite database
+    init_db()
 
     # Pre-build SHAP explainer at startup for faster inference
     try:
@@ -96,11 +101,19 @@ def predict(req: ChurnRequest):
     threshold = 0.5
     label = int(proba >= threshold)
 
+    log_prediction(req.model_dump(), proba, label, threshold)
+
     return ChurnResponse(
         churn_probability=proba,
         churn_label=label,
         threshold=threshold
     )
+
+
+@app.post("/api/drift")
+def drift(req: ChurnRequest):
+    """Check if input features have drifted from training distribution."""
+    return compute_drift(req.model_dump())
 
 
 @app.post("/api/explain", response_model=ExplainResponse)
@@ -153,6 +166,17 @@ def explain(req: ChurnRequest):
             status_code=500,
             detail=f"Explanation failed: {str(exc)}"
         ) from exc
+
+
+@app.get("/api/history", response_model=HistoryResponse)
+def history(limit: int = Query(default=50, ge=1, le=200)):
+    records = get_history(limit)
+    return HistoryResponse(predictions=records, total=len(records))
+
+
+@app.get("/api/stats", response_model=StatsResponse)
+def stats():
+    return get_stats()
 
 
 # Serve built React app
