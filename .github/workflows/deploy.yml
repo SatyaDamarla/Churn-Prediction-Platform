@@ -46,13 +46,40 @@ jobs:
             --region us-west-2 \
             --platform "Docker running on 64bit Amazon Linux 2023"
 
-      - name: Create environment if not exists
+      - name: Terminate degraded environment if exists
         run: |
-          eb use churn-platform-env 2>/dev/null || \
-          eb create churn-platform-env \
-            --single \
-            --instance-type t3.micro \
-            --envvars MODEL_OUTPUT_PATH=models/model.pkl,DATABASE_URL=${{ secrets.DATABASE_URL }}
+          STATUS=$(aws elasticbeanstalk describe-environments \
+            --environment-names churn-platform-env \
+            --query "Environments[0].Health" \
+            --output text 2>/dev/null || echo "NONE")
+          echo "Current health: $STATUS"
+          if [ "$STATUS" = "Red" ]; then
+            echo "Environment is degraded, terminating..."
+            aws elasticbeanstalk terminate-environment \
+              --environment-name churn-platform-env
+            echo "Waiting for termination..."
+            sleep 120
+          fi
 
-      - name: Deploy to Elastic Beanstalk
-        run: eb deploy churn-platform-env --timeout 20
+      - name: Create or use environment
+        run: |
+          EXISTS=$(aws elasticbeanstalk describe-environments \
+            --environment-names churn-platform-env \
+            --query "Environments[0].Status" \
+            --output text 2>/dev/null || echo "NONE")
+          echo "Environment status: $EXISTS"
+          if [ "$EXISTS" = "Terminated" ] || [ "$EXISTS" = "NONE" ] || [ "$EXISTS" = "None" ]; then
+            echo "Creating new environment..."
+            eb create churn-platform-env \
+              --single \
+              --instance-type t3.micro \
+              --envvars "MODEL_OUTPUT_PATH=models/model.pkl,DATABASE_URL=${{ secrets.DATABASE_URL }}" \
+              --timeout 20
+          else
+            echo "Using existing environment..."
+            eb use churn-platform-env
+            eb setenv \
+              MODEL_OUTPUT_PATH=models/model.pkl \
+              "DATABASE_URL=${{ secrets.DATABASE_URL }}"
+            eb deploy churn-platform-env --timeout 20
+          fi

@@ -22,28 +22,21 @@ This project demonstrates a complete ML engineering workflow:
 - Statistical data drift detection
 - Interactive React dashboard
 - Containerized deployment on AWS Elastic Beanstalk
+- Automated CI/CD with GitHub Actions
 
 ---
 
 ## Architecture
 
-```
-Browser
-   ↓
-FastAPI Service (Docker on AWS Elastic Beanstalk)
-   ├── POST /api/predict       — XGBoost churn inference
-   ├── POST /api/explain       — SHAP feature importance
-   ├── POST /api/drift         — Data drift detection
-   ├── GET  /api/history       — Prediction history (Supabase)
-   ├── GET  /api/stats         — Aggregate statistics
-   ├── GET  /api/health        — Health check
-   └── /*                      — Serves React frontend (Vite)
-         ↓
-   Supabase (PostgreSQL)
-   └── predictions table
-```
-
-The trained model is packaged into a Scikit-learn pipeline to ensure consistent preprocessing between training and inference.
+| Layer | Details |
+|---|---|
+| Frontend | React + Vite, served by FastAPI |
+| API | FastAPI on Docker, AWS Elastic Beanstalk |
+| ML | XGBoost + Scikit-learn pipeline |
+| Explainability | SHAP TreeExplainer |
+| Database | PostgreSQL on Supabase |
+| Drift Detection | Z-score against training baselines |
+| CI/CD | GitHub Actions → AWS Elastic Beanstalk |
 
 ---
 
@@ -64,6 +57,9 @@ Incoming feature values are compared against training data distributions using Z
 ### Live Stats Dashboard
 A stats bar at the top of the dashboard shows total predictions, churn count, churn rate, and average probability — updated after every prediction.
 
+### CI/CD Pipeline
+Every push to `main` automatically builds the React frontend, packages the app, and deploys to AWS Elastic Beanstalk via GitHub Actions.
+
 ---
 
 ## Tech Stack
@@ -76,6 +72,7 @@ A stats bar at the top of the dashboard shows total predictions, churn count, ch
 | Database | PostgreSQL via Supabase |
 | Frontend | React, Vite |
 | Deployment | Docker, AWS Elastic Beanstalk |
+| CI/CD | GitHub Actions |
 | Config | python-dotenv, Pydantic |
 
 ---
@@ -85,27 +82,31 @@ A stats bar at the top of the dashboard shows total predictions, churn count, ch
 ```
 Churn-Platform/
 │
+├── .github/
+│   └── workflows/
+│       └── deploy.yml       — GitHub Actions CI/CD pipeline
+│
 ├── api/
-│   ├── main.py          — FastAPI app, routes, startup
-│   ├── schemas.py       — Pydantic request/response models
-│   ├── database.py      — PostgreSQL connection and queries
-│   └── drift.py         — Drift detection logic
+│   ├── main.py              — FastAPI app, routes, startup
+│   ├── schemas.py           — Pydantic request/response models
+│   ├── database.py          — PostgreSQL connection and queries
+│   └── drift.py             — Drift detection logic
 │
 ├── training/
-│   ├── config.py        — App configuration dataclass
-│   ├── data.py          — Data loading and cleaning
-│   ├── features.py      — Feature engineering pipeline
-│   └── train.py         — Model training script
+│   ├── config.py            — App configuration dataclass
+│   ├── data.py              — Data loading and cleaning
+│   ├── features.py          — Feature engineering pipeline
+│   └── train.py             — Model training script
 │
 ├── models/
-│   └── model.pkl        — Trained Scikit-learn pipeline
+│   └── model.pkl            — Trained Scikit-learn pipeline
 │
 ├── data/
-│   └── raw/             — Raw CSV training data
+│   └── raw/                 — Raw CSV training data
 │
 ├── frontend/
 │   ├── src/
-│   │   └── App.jsx      — React dashboard
+│   │   └── App.jsx          — React dashboard
 │   ├── package.json
 │   └── vite.config.js
 │
@@ -202,8 +203,8 @@ GET /api/stats
 
 ### 1. Clone the repository
 ```bash
-git clone https://github.com/your-username/churn-platform.git
-cd churn-platform
+git clone https://github.com/SatyaDamarla/churn-prediction-platform.git
+cd churn-prediction-platform
 ```
 
 ### 2. Create and activate virtual environment
@@ -266,8 +267,7 @@ The application runs as a single Docker service on AWS Elastic Beanstalk.
 - EB CLI installed (`pip install awsebcli`)
 - Docker Desktop running
 
-### Deploy Steps
-
+### Manual Deploy
 ```bash
 # Initialize Elastic Beanstalk (first time only)
 eb init
@@ -291,6 +291,26 @@ DATABASE_URL      = your-supabase-connection-string
 
 ---
 
+## CI/CD
+
+Every push to `main` automatically:
+
+1. Builds the React frontend
+2. Installs the EB CLI
+3. Configures AWS credentials from GitHub Secrets
+4. Creates the EB environment if it doesn't exist
+5. Deploys to Elastic Beanstalk
+
+### GitHub Secrets Required
+
+| Secret | Description |
+|---|---|
+| `AWS_ACCESS_KEY_ID` | AWS IAM access key |
+| `AWS_SECRET_ACCESS_KEY` | AWS IAM secret key |
+| `DATABASE_URL` | Supabase PostgreSQL connection string |
+
+---
+
 ## Dashboard Preview
 
 ![Dashboard](https://github.com/user-attachments/assets/6e6bd7fb-d1c6-4320-ba65-96c1dd79161e)
@@ -299,17 +319,17 @@ DATABASE_URL      = your-supabase-connection-string
 
 ## Future Improvements
 
-- CI/CD pipeline with GitHub Actions for automated EB deployment
 - Model retraining pipeline triggered by drift alerts
 - Authentication layer for the dashboard
 - Batch prediction endpoint for bulk CSV uploads
 - A/B testing framework for model versions
 - Email/Slack alerts when drift is detected
+- Experiment tracking with MLflow
 
 ---
 
 ## Author
 
-**Satya Sri Dileep Kumar**  
-AI / ML Engineer  
-[GitHub](https://github.com/your-username) · [LinkedIn](https://linkedin.com/in/your-profile)
+**Satya Sri Dileep Kumar**
+AI / ML Engineer
+[GitHub](https://github.com/SatyaDamarla) · [LinkedIn](https://linkedin.com/in/your-profile)

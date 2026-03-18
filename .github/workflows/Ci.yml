@@ -1,0 +1,43 @@
+name: CI - Dev Branch
+
+on:
+  push:
+    branches:
+      - dev
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  lint-and-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Check Python imports
+        run: |
+          python -c "from api.main import app; print('API imports OK')"
+          python -c "from api.schemas import ChurnRequest; print('Schemas OK')"
+          python -c "from api.drift import compute_drift; print('Drift OK')"
+
+      - name: Build React frontend
+        run: |
+          cd frontend
+          npm install
+          npm run build
+          echo "Frontend build OK"
