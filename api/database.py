@@ -10,7 +10,18 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 
 
 def get_connection():
-    return psycopg2.connect(DATABASE_URL)
+    import socket
+    # Force IPv4 to avoid IPv6 issues on EC2
+    original_getaddrinfo = socket.getaddrinfo
+    def getaddrinfo_ipv4_only(*args, **kwargs):
+        results = original_getaddrinfo(*args, **kwargs)
+        return [r for r in results if r[0] == socket.AF_INET]
+    socket.getaddrinfo = getaddrinfo_ipv4_only
+    try:
+        conn = psycopg2.connect(DATABASE_URL)
+    finally:
+        socket.getaddrinfo = original_getaddrinfo
+    return conn
 
 
 def init_db() -> None:
