@@ -68,6 +68,15 @@ jobs:
             --query "Environments[0].Status" \
             --output text 2>/dev/null || echo "NONE")
           echo "Environment status: $EXISTS"
+
+          # Wait for termination to complete if still terminating
+          if [ "$EXISTS" = "Terminating" ]; then
+            echo "Waiting for environment to finish terminating..."
+            aws elasticbeanstalk wait environment-terminated \
+              --environment-names churn-platform-env
+            EXISTS="Terminated"
+          fi
+
           if [ "$EXISTS" = "Terminated" ] || [ "$EXISTS" = "NONE" ] || [ "$EXISTS" = "None" ]; then
             echo "Creating new environment..."
             eb create churn-platform-env \
