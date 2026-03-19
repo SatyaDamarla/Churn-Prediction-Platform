@@ -313,7 +313,8 @@ Every push to `main` automatically:
 
 ## Dashboard Preview
 
-![Dashboard](https://github.com/user-attachments/assets/6e6bd7fb-d1c6-4320-ba65-96c1dd79161e)
+<img width="1912" height="836" alt="image" src="https://github.com/user-attachments/assets/a9181209-e040-4526-9948-dd6575345f4c" />
+
 
 ---
 
