@@ -332,4 +332,4 @@ Every push to `main` automatically:
 
 **Satya Sri Dileep Kumar**
 AI / ML Engineer
-[GitHub](https://github.com/SatyaDamarla) · [LinkedIn](https://linkedin.com/in/your-profile)
+[GitHub](https://github.com/SatyaDamarla) · [LinkedIn](https://www.linkedin.com/in/satyasri-ai-ml-engineer/)

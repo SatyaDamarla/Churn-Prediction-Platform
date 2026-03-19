@@ -1,10 +1,10 @@
-name: CI - Dev Branch
+name: CI
 
 on:
-  push:
-    branches:
-      - dev
   pull_request:
+    branches:
+      - main
+  push:
     branches:
       - main
 
@@ -35,9 +35,9 @@ jobs:
           python -c "from api.schemas import ChurnRequest; print('Schemas OK')"
           python -c "from api.drift import compute_drift; print('Drift OK')"
 
-      - name: Build React frontend
+      - name: Install and build React frontend
         run: |
           cd frontend
-          npm install
+          npm ci
           npm run build
           echo "Frontend build OK"
