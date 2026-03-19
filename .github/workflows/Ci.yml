@@ -29,15 +29,14 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
-      - name: Check Python imports
+      - name: Validate backend imports
         run: |
-          python -c "from api.main import app; print('API imports OK')"
+          python -c "from api.main import app; print('API OK')"
           python -c "from api.schemas import ChurnRequest; print('Schemas OK')"
           python -c "from api.drift import compute_drift; print('Drift OK')"
 
-      - name: Install and build React frontend
+      - name: Build frontend
         run: |
           cd frontend
           npm ci
           npm run build
-          echo "Frontend build OK"

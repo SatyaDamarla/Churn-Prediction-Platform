@@ -1,17 +1,24 @@
 name: Deploy to AWS Elastic Beanstalk
 
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
     branches:
       - main
 
 jobs:
   deploy:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
+    environment: production
 
     steps:
-      - name: Checkout code
+      - name: Checkout code (exact commit from CI)
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -23,15 +30,15 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Build React frontend
+      - name: Build frontend
         run: |
           cd frontend
-          npm install
+          npm ci
           npm run build
           cd ..
 
       - name: Install EB CLI
-        run: pip install awsebcli
+        run: pip install awsebcli==3.21.0
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -46,49 +53,43 @@ jobs:
             --region us-west-2 \
             --platform "Docker running on 64bit Amazon Linux 2023"
 
-      - name: Terminate degraded environment if exists
+      - name: Check environment health
+        run: |
+          HEALTH=$(aws elasticbeanstalk describe-environments \
+            --environment-names churn-platform-env \
+            --query "Environments[0].Health" \
+            --output text 2>/dev/null || echo "Unknown")
+          echo "Current health: $HEALTH"
+
+          if [ "$HEALTH" = "Red" ]; then
+            echo "Environment unhealthy. Stopping deployment."
+            exit 1
+          fi
+
+      - name: Check environment status
+        id: eb_env
         run: |
           STATUS=$(aws elasticbeanstalk describe-environments \
             --environment-names churn-platform-env \
-            --query "Environments[0].Health" \
-            --output text 2>/dev/null || echo "NONE")
-          echo "Current health: $STATUS"
-          if [ "$STATUS" = "Red" ]; then
-            echo "Environment is degraded, terminating..."
-            aws elasticbeanstalk terminate-environment \
-              --environment-name churn-platform-env
-            echo "Waiting for termination..."
-            sleep 120
-          fi
-
-      - name: Create or use environment
-        run: |
-          EXISTS=$(aws elasticbeanstalk describe-environments \
-            --environment-names churn-platform-env \
             --query "Environments[0].Status" \
             --output text 2>/dev/null || echo "NONE")
-          echo "Environment status: $EXISTS"
+          echo "status=$STATUS" >> $GITHUB_OUTPUT
+          echo "Environment status: $STATUS"
 
-          # Wait for termination to complete if still terminating
-          if [ "$EXISTS" = "Terminating" ]; then
-            echo "Waiting for environment to finish terminating..."
-            aws elasticbeanstalk wait environment-terminated \
-              --environment-names churn-platform-env
-            EXISTS="Terminated"
-          fi
+      - name: Create environment if missing
+        if: steps.eb_env.outputs.status == 'None' || steps.eb_env.outputs.status == 'NONE' || steps.eb_env.outputs.status == 'Terminated'
+        run: |
+          eb create churn-platform-env \
+            --single \
+            --instance-type t3.micro \
+            --envvars "MODEL_OUTPUT_PATH=models/model.pkl,DATABASE_URL=${{ secrets.DATABASE_URL }}" \
+            --timeout 20
 
-          if [ "$EXISTS" = "Terminated" ] || [ "$EXISTS" = "NONE" ] || [ "$EXISTS" = "None" ]; then
-            echo "Creating new environment..."
-            eb create churn-platform-env \
-              --single \
-              --instance-type t3.micro \
-              --envvars "MODEL_OUTPUT_PATH=models/model.pkl,DATABASE_URL=${{ secrets.DATABASE_URL }}" \
-              --timeout 20
-          else
-            echo "Using existing environment..."
-            eb use churn-platform-env
-            eb setenv \
-              MODEL_OUTPUT_PATH=models/model.pkl \
-              "DATABASE_URL=${{ secrets.DATABASE_URL }}"
-            eb deploy churn-platform-env --timeout 20
-          fi
+      - name: Deploy to existing environment
+        if: steps.eb_env.outputs.status != 'None' && steps.eb_env.outputs.status != 'NONE' && steps.eb_env.outputs.status != 'Terminated'
+        run: |
+          eb use churn-platform-env
+          eb setenv \
+            MODEL_OUTPUT_PATH=models/model.pkl \
+            "DATABASE_URL=${{ secrets.DATABASE_URL }}"
+          eb deploy churn-platform-env --timeout 20
