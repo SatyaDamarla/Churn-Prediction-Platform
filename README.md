@@ -4,7 +4,7 @@ An end-to-end machine learning application that predicts customer churn, explain
 
 The system combines ML training, model serving, and a React dashboard into a single deployable Docker application.
 
-🔗 **Live Demo:** *(add your EB URL here)*
+🔗 **Live Demo:** http://churn-platform-env.eba-nimdmefu.us-west-2.elasticbeanstalk.com/
 
 ---
 
